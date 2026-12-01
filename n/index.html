@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'">
+<!-- Generic preview only: the note itself is in the #fragment, which is never sent to this server or to link-preview bots. -->
+<title>A note from Kilito</title>
+<meta property="og:title" content="A note from Kilito">
+<meta property="og:description" content="Open it in Kilito to add it to your notes.">
+<link rel="icon" href="../assets/icon-192.png">
+<style>
+  :root { color-scheme: light dark; --bg:#FBF4DF; --ink:#3B3126; --muted:#6B5E4B; --card:#FFFDF6; --line:#E6DCC3; --accent:#E8A33D; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1C1A17; --ink:#F2ECDF; --muted:#B5AB98; --card:#2A2722; --line:#3A362F; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width:480px; margin:0 auto; padding:28px 18px 40px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:20px; }
+  .brand img { width:36px; height:36px; border-radius:9px; }
+  h1 { font-size:24px; margin:22px 0 6px; }
+  p { margin:6px 0; color:var(--muted); }
+  .note { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px 18px; margin:18px 0; }
+  .note h2 { font-size:18px; margin:0 0 8px; color:var(--ink); }
+  .note ul { list-style:none; padding:0; margin:0; }
+  .note li { padding:3px 0; overflow-wrap:anywhere; }
+  .note li.done { text-decoration:line-through; opacity:.6; }
+  .note .more { color:var(--muted); font-size:15px; }
+  a.btn { display:block; text-align:center; text-decoration:none; font-weight:600; border-radius:14px; padding:14px; margin:10px 0; }
+  a.primary { background:var(--accent); color:#1A1713; }
+  a.secondary { border:1px solid var(--line); color:var(--ink); }
+  ol { padding-left:20px; color:var(--muted); }
+  .error { color:#B03F58; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="../assets/icon-192.png" alt="">Kilito</div>
+  <h1 id="h">A note from Kilito</h1>
+  <p id="sub">Someone sent you a note.</p>
+  <div class="note" id="note" hidden><h2 id="title"></h2><ul id="lines"></ul></div>
+  <p id="err" class="error" hidden></p>
+  <a class="btn primary" id="open" href="#">Open in Kilito</a>
+  <a class="btn secondary" id="store" href="https://apps.apple.com/app/id6840092247">Get Kilito on the App Store</a>
+  <ol id="steps">
+    <li id="s1">Have Kilito? Tap “Open in Kilito”, then “Add to My Notes”.</li>
+    <li id="s2">Don't have it yet? Get Kilito (free), open it once, then come back to this message and tap the same link again.</li>
+  </ol>
+  <p id="privacy" style="font-size:14px">The note is inside the link itself. It isn't stored on any server.</p>
+</main>
+<script>
+(function () {
+  var tr = (navigator.language || "").toLowerCase().indexOf("tr") === 0;
+  var T = tr ? {
+    h: "Kilito'dan bir not", sub: "Biri sana bir not gönderdi.", open: "Kilito'da aç", store: "Kilito'yu App Store'dan indir",
+    s1: "Kilito yüklü mü? “Kilito'da aç”a, sonra “Notlarıma ekle”ye dokun.",
+    s2: "Henüz yüklü değil mi? Kilito'yu (ücretsiz) indir, bir kez aç, sonra bu mesaja dönüp aynı bağlantıya tekrar dokun.",
+    privacy: "Not, bağlantının kendisinin içinde. Hiçbir sunucuda saklanmaz.",
+    bad: "Bu bağlantı eksik ya da bozuk. Gönderenden notu tekrar paylaşmasını iste.", more: function (n) { return "+" + n + " satır daha"; }
+  } : {
+    bad: "This link is incomplete or damaged. Ask the sender to share the note again.", more: function (n) { return "+" + n + " more lines"; }
+  };
+  if (tr) {
+    document.documentElement.lang = "tr";
+    ["h", "sub", "open", "store", "s1", "s2", "privacy"].forEach(function (k) { document.getElementById(k).textContent = T[k]; });
+    document.title = T.h;
+  }
+  var frag = location.hash.slice(1);
+  var open = document.getElementById("open");
+  function fail() {
+    var e = document.getElementById("err"); e.textContent = T.bad; e.hidden = false; open.hidden = true;
+  }
+  if (!/^\d+\.[A-Za-z0-9_-]+$/.test(frag)) { fail(); return; }
+  open.href = "kilito://n#" + frag;
+
+  // Show the note here too (read in this browser only; nothing is sent anywhere).
+  if (!("DecompressionStream" in window)) return;
+  try {
+    var b64 = frag.slice(frag.indexOf(".") + 1).replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    var bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    new Response(stream).text().then(function (json) {
+      var n = JSON.parse(json);
+      document.getElementById("title").textContent = n.t || "";
+      var ul = document.getElementById("lines"), shown = 0, rest = 0;
+      (n.l || []).forEach(function (l) {
+        if (!l.x) return;
+        if (shown >= 12) { rest++; return; }
+        var li = document.createElement("li");
+        li.textContent = (l.k === 0 ? "" : (l.k === 2 ? "✓ " : "○ ")) + l.x;
+        if (l.k === 2) li.className = "done";
+        ul.appendChild(li); shown++;
+      });
+      if (rest) { var m = document.createElement("li"); m.className = "more"; m.textContent = T.more(rest); ul.appendChild(m); }
+      document.getElementById("note").hidden = false;
+    }).catch(fail);
+  } catch (e) { fail(); }
+})();
+</script>
+</body>
+</html>
